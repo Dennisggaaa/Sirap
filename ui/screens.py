@@ -40,6 +40,10 @@ def make_button(text,callback,color=ACCENT):
 class IDERoot(BoxLayout):
     def __init__(self,app,**kwargs):
         super().__init__(orientation="vertical",spacing=dp(8),padding=dp(12),**kwargs)
+        with self.canvas.before:
+            Color(*BG)
+            self._page_bg=RoundedRectangle(pos=self.pos,size=self.size)
+        self.bind(pos=self._sync_page_bg,size=self._sync_page_bg)
         self.app=app
         self.project_dir=os.path.join(app.user_data_dir,"projects")
         self.libs_dir=os.path.join(app.user_data_dir,"libs")
@@ -56,6 +60,9 @@ class IDERoot(BoxLayout):
         self._build_nav()
         self.show_editor()
         Clock.schedule_interval(self._poll_runner,.12)
+
+    def _sync_page_bg(self,*_):
+        self._page_bg.pos,self._page_bg.size=self.pos,self.size
 
     def _load_settings(self):
         try:
@@ -75,7 +82,7 @@ class IDERoot(BoxLayout):
         self.add_widget(header)
 
     def _build_nav(self):
-        nav=GlassBottomNavBar(on_select=self._select_tab)
+        nav=GlassBottomNavBar(on_select=self._select_tab,size_hint_x=.92,pos_hint={"center_x":.5})
         self.add_widget(nav)
         self.bottom_nav=nav
 
@@ -100,11 +107,17 @@ class IDERoot(BoxLayout):
     def show_editor(self):
         self._clear_body()
         self._heading("Code workspace","Project / "+self.current_file)
-        toolbar=BoxLayout(size_hint_y=None,height=dp(44),spacing=dp(5))
+        toolbar_scroll=ScrollView(size_hint_y=None,height=dp(46),do_scroll_x=True,do_scroll_y=False,
+                                  bar_width=0,scroll_type=["bars","content"])
+        toolbar=BoxLayout(size_hint=(None,1),width=dp(7*82),height=dp(44),spacing=dp(5))
         for label,fn in [("▶ RUN",self.run_code),("STOP",self.stop_code),("SAVE",self.save_file),
                          ("NEW",self.new_file),("FILES",self.show_files),("PACKAGES",self.show_packages),("CLEAR",self.clear_console)]:
-            toolbar.add_widget(make_button(label,fn))
-        self.body.add_widget(toolbar)
+            button=make_button(label,fn)
+            button.size_hint_x=None
+            button.width=dp(78)
+            toolbar.add_widget(button)
+        toolbar_scroll.add_widget(toolbar)
+        self.body.add_widget(toolbar_scroll)
         path=os.path.abspath(os.path.join(self.project_dir,self.current_file))
         if os.path.commonpath([self.project_dir,path])!=self.project_dir:
             self.current_file="main.py"
