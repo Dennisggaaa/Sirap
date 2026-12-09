@@ -49,10 +49,21 @@ jobs:
             pyneon-${{ runner.os }}-
 
       - name: Ensure Android API 33 platform
+        shell: bash
         run: |
+          set -euo pipefail
           SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
-          SDK_MANAGER="$SDK_ROOT/tools/bin/sdkmanager"
-          yes | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platforms;android-33"
+          SDK_MANAGER="$(find "$SDK_ROOT" -type f -name sdkmanager -perm -u+x -print -quit || true)"
+          if [ -z "$SDK_MANAGER" ]; then
+            echo "sdkmanager was not found under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 4 -type d -print | head -100
+            exit 1
+          fi
+          echo "Using SDK manager: $SDK_MANAGER"
+          yes | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platforms;android-33" || {
+            status=$?
+            if [ ! -d "$SDK_ROOT/platforms/android-33" ]; then exit "$status"; fi
+          }
 
       - name: Build debug APK
         env:
