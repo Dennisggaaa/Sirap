@@ -1,0 +1,301 @@
+import json, os, threading
+from kivy.animation import Animation
+from kivy.clock import Clock
+from kivy.metrics import dp
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.button import Button
+from kivy.uix.label import Label
+from kivy.uix.textinput import TextInput
+from kivy.uix.scrollview import ScrollView
+from kivy.uix.popup import Popup
+from kivy.graphics import Color, RoundedRectangle
+from runner import ScriptRunner
+from packages import PackageManager
+from ai_assistant import AssistantClient
+
+PANEL=(.075,.09,.14,1)
+ACCENT=(.22,.86,.78,1)
+TEXT=(.88,.92,1,1)
+MUTED=(.48,.56,.68,1)
+
+class Card(BoxLayout):
+    def __init__(self,**kwargs):
+        super().__init__(padding=dp(12),spacing=dp(8),**kwargs)
+        with self.canvas.before:
+            Color(*PANEL)
+            self.rect=RoundedRectangle(radius=[dp(16)])
+        self.bind(pos=self._sync,size=self._sync)
+    def _sync(self,*_): self.rect.pos,self.rect.size=self.pos,self.size
+
+def make_button(text,callback,color=ACCENT):
+    button=Button(text=text,size_hint_y=None,height=dp(44),background_normal="",
+        background_down="",background_color=color,color=(.025,.04,.07,1),bold=True)
+    def pressed(*_):
+        Animation(opacity=.68,duration=.06).start(button)
+        Clock.schedule_once(lambda dt:Animation(opacity=1,duration=.16).start(button),.07)
+        callback()
+    button.bind(on_release=pressed)
+    return button
+
+class IDERoot(BoxLayout):
+    def __init__(self,app,**kwargs):
+        super().__init__(orientation="vertical",spacing=dp(8),padding=dp(12),**kwargs)
+        self.app=app
+        self.project_dir=os.path.join(app.user_data_dir,"projects")
+        self.libs_dir=os.path.join(app.user_data_dir,"libs")
+        os.makedirs(self.project_dir,exist_ok=True)
+        os.makedirs(self.libs_dir,exist_ok=True)
+        self.config_path=os.path.join(app.user_data_dir,"settings.json")
+        self.settings=self._load_settings()
+        self.runner=ScriptRunner(self.project_dir,self.libs_dir)
+        self.packages=PackageManager(self.libs_dir)
+        self.current_file="main.py"
+        self._build_header()
+        self.body=BoxLayout(orientation="vertical",spacing=dp(8))
+        self.add_widget(self.body)
+        self._build_nav()
+        self.show_editor()
+        Clock.schedule_interval(self._poll_runner,.12)
+
+    def _load_settings(self):
+        try:
+            with open(self.config_path,"r",encoding="utf-8") as f: return json.load(f)
+        except (OSError,ValueError):
+            return {"base_url":"https://openrouter.ai/api/v1","api_key":"","model":"qwen/qwen3.5-flash"}
+
+    def _save_settings(self):
+        with open(self.config_path,"w",encoding="utf-8") as f: json.dump(self.settings,f,indent=2)
+
+    def _build_header(self):
+        header=BoxLayout(size_hint_y=None,height=dp(48),spacing=dp(8))
+        header.add_widget(Label(text="[b]PYNEON[/b] [color=38ddc7]IDE[/color]",markup=True,
+                                color=TEXT,halign="left"))
+        self.status=Label(text="● READY",color=ACCENT,size_hint_x=None,width=dp(105))
+        header.add_widget(self.status)
+        self.add_widget(header)
+
+    def _build_nav(self):
+        nav=BoxLayout(size_hint_y=None,height=dp(48),spacing=dp(5))
+        for name,action in [("CODE",self.show_editor),("PACKAGES",self.show_packages),
+                            ("AI",self.show_ai),("FILES",self.show_files),("SETTINGS",self.show_settings)]:
+            nav.add_widget(make_button(name,action,(.12,.19,.25,1)))
+        self.add_widget(nav)
+
+    def notify(self,message):
+        self.status.text="● "+str(message)[:18].upper()
+        self.status.color=ACCENT
+        Animation(opacity=1,duration=.18).start(self.status)
+
+    def _clear_body(self): self.body.clear_widgets()
+
+    def _heading(self,title,subtitle=""):
+        card=Card(orientation="vertical",size_hint_y=None,height=dp(76),opacity=0)
+        card.add_widget(Label(text="[b]"+title+"[/b]",markup=True,color=TEXT,halign="left"))
+        if subtitle: card.add_widget(Label(text=subtitle,color=MUTED,halign="left",font_size="12sp"))
+        self.body.add_widget(card)
+        Animation(opacity=1,duration=.22).start(card)
+
+    def show_editor(self):
+        self._clear_body()
+        self._heading("Code workspace","Project / "+self.current_file)
+        toolbar=BoxLayout(size_hint_y=None,height=dp(44),spacing=dp(5))
+        for label,fn in [("RUN",self.run_code),("STOP",self.stop_code),("SAVE",self.save_file),
+                         ("NEW",self.new_file),("CLEAR",self.clear_console)]:
+            toolbar.add_widget(make_button(label,fn))
+        self.body.add_widget(toolbar)
+        path=os.path.abspath(os.path.join(self.project_dir,self.current_file))
+        if os.path.commonpath([self.project_dir,path])!=self.project_dir:
+            self.current_file="main.py"
+            path=os.path.join(self.project_dir,self.current_file)
+        try:
+            with open(path,"r",encoding="utf-8") as f: content=f.read()
+        except OSError: content='print("Hello from PyNeon IDE!")\n'
+        self.editor=TextInput(text=content,multiline=True,font_size="14sp",
+            foreground_color=TEXT,cursor_color=ACCENT,background_color=(.045,.055,.085,1),padding=dp(10))
+        self.body.add_widget(self.editor)
+        self.console=TextInput(text="Console ready.\n",readonly=True,multiline=True,
+            size_hint_y=.28,font_size="11sp",foreground_color=(.56,.9,.83,1),
+            background_color=(.02,.03,.05,1),padding=dp(8))
+        self.body.add_widget(self.console)
+
+    def save_file(self):
+        if not hasattr(self,"editor"): return
+        path=os.path.abspath(os.path.join(self.project_dir,self.current_file))
+        if os.path.commonpath([self.project_dir,path])!=self.project_dir:
+            self.notify("INVALID PATH")
+            return
+        os.makedirs(os.path.dirname(path),exist_ok=True)
+        with open(path,"w",encoding="utf-8") as f: f.write(self.editor.text)
+        self.notify("SAVED")
+
+    def run_code(self):
+        self.save_file()
+        try:
+            self.runner.run(self.current_file,self.editor.text)
+            self.notify("RUNNING")
+            self.console.text+="\n▶ "+self.current_file+"\n"
+        except Exception as exc: self.console.text+="\n"+str(exc)+"\n"
+
+    def stop_code(self):
+        self.runner.stop()
+        self.notify("STOP REQUESTED")
+
+    def clear_console(self):
+        if hasattr(self,"console"): self.console.text=""
+
+    def _poll_runner(self,_dt):
+        if not hasattr(self,"console"): return
+        for stream,value in self.runner.drain():
+            if stream=="status": self.notify(value or "FINISHED")
+            else: self.console.text+=value
+
+    def new_file(self):
+        content=BoxLayout(orientation="vertical",spacing=dp(8),padding=dp(12))
+        name=TextInput(hint_text="filename.py",multiline=False,size_hint_y=None,height=dp(44))
+        content.add_widget(name)
+        popup=Popup(title="Create project file",content=content,size_hint=(.88,.3))
+        def create(*_):
+            value=name.text.strip()
+            if not value or "/" in value or value.startswith("."):
+                self.notify("INVALID NAME")
+                return
+            self.current_file=value
+            popup.dismiss()
+            self.show_editor()
+            self.save_file()
+        content.add_widget(make_button("CREATE",create))
+        popup.open()
+
+    def show_packages(self):
+        self._clear_body()
+        self._heading("Package explorer","Search PyPI • pure-Python packages")
+        search=TextInput(hint_text="Package name, e.g. requests",multiline=False,
+                         size_hint_y=None,height=dp(46))
+        self.body.add_widget(search)
+        result=Label(text="Installed libraries:\n"+", ".join(self.packages.installed()),
+                     color=TEXT,halign="left",valign="top",size_hint_y=None)
+        result.bind(width=lambda w,v:setattr(w,"text_size",(v,None)))
+        self.body.add_widget(result)
+        def lookup(*_):
+            def worker():
+                try:
+                    data=self.packages.search(search.text)
+                    message=data["name"]+"  "+data["version"]+"\n"+data["summary"]
+                except Exception as exc: message="Search error: "+str(exc)
+                Clock.schedule_once(lambda dt:setattr(result,"text",message),0)
+            threading.Thread(target=worker,daemon=True).start()
+        def install(*_):
+            package=search.text.strip()
+            result.text="Installing "+package+"…"
+            def worker():
+                try: message=self.packages.install(package)
+                except Exception as exc: message="Install error: "+str(exc)
+                Clock.schedule_once(lambda dt:setattr(result,"text",message+"\n\n"+", ".join(self.packages.installed())),0)
+            threading.Thread(target=worker,daemon=True).start()
+        self.body.add_widget(make_button("SEARCH PYPI",lookup))
+        self.body.add_widget(make_button("INSTALL PURE PYTHON PACKAGE",install))
+        self.body.add_widget(make_button("REMOVE PACKAGE",lambda:self._remove_package(search.text,result)))
+
+    def _remove_package(self,name,label):
+        try:
+            removed=self.packages.remove(name.strip())
+            label.text="Removed: "+", ".join(removed) if removed else "Package not found"
+        except Exception as exc: label.text=str(exc)
+
+    def show_ai(self):
+        self._clear_body()
+        self._heading("AI Studio","Generate code • edit files • explain errors")
+        self.ai_chat=TextInput(text="Assistant ready.\n",readonly=True,multiline=True,
+            foreground_color=TEXT,background_color=(.045,.055,.085,1))
+        self.body.add_widget(self.ai_chat)
+        prompt=TextInput(hint_text="Describe the Python program or change…",multiline=True,
+            size_hint_y=.28,foreground_color=TEXT,background_color=PANEL)
+        self.body.add_widget(prompt)
+        def send(*_):
+            question=prompt.text.strip()
+            if not question: return
+            prompt.text=""
+            self.ai_chat.text+="\nYOU: "+question+"\nAI: thinking…\n"
+            cfg=self.settings.copy()
+            source=self.editor.text if hasattr(self,"editor") else ""
+            current=self.current_file
+            def worker():
+                try:
+                    client=AssistantClient(cfg.get("base_url",""),cfg.get("api_key",""),cfg.get("model",""))
+                    messages=[{"role":"system","content":"You are a Python coding assistant. Provide concise explanations and complete runnable Python code in fenced blocks. State target filenames clearly."},
+                        {"role":"user","content":question+"\nCurrent file: "+current+"\nCurrent source:\n"+source}]
+                    answer=client.ask(messages)
+                    Clock.schedule_once(lambda dt:self._show_ai_answer(answer),0)
+                except Exception as exc:
+                    Clock.schedule_once(lambda dt:setattr(self.ai_chat,"text",self.ai_chat.text+"\nERROR: "+str(exc)),0)
+            threading.Thread(target=worker,daemon=True).start()
+        self.body.add_widget(make_button("SEND TO AI",send))
+        self.body.add_widget(make_button("APPLY CODE TO EDITOR",self.apply_ai_code))
+        self.body.add_widget(make_button("CREATE FILE FROM AI CODE",self.create_ai_file))
+
+    def _show_ai_answer(self,answer):
+        self.last_ai_answer=answer
+        self.ai_chat.text+=answer+"\n"
+        Animation(opacity=1,duration=.2).start(self.ai_chat)
+
+    def apply_ai_code(self):
+        code=AssistantClient.extract_code(getattr(self,"last_ai_answer",""))
+        if not code:
+            self.notify("NO CODE BLOCK")
+            return
+        self.show_editor()
+        self.editor.text=code
+        self.notify("CODE APPLIED")
+
+    def create_ai_file(self):
+        code=AssistantClient.extract_code(getattr(self,"last_ai_answer",""))
+        if not code:
+            self.notify("NO CODE BLOCK")
+            return
+        self.current_file="generated.py"
+        self.show_editor()
+        self.editor.text=code
+        self.save_file()
+        self.notify("FILE CREATED")
+
+    def show_files(self):
+        self._clear_body()
+        self._heading("Project files",self.project_dir)
+        scroll=ScrollView()
+        listing=BoxLayout(orientation="vertical",size_hint_y=None,spacing=dp(6))
+        listing.bind(minimum_height=listing.setter("height"))
+        for root,dirs,files in os.walk(self.project_dir):
+            for name in sorted(dirs+files):
+                full=os.path.join(root,name)
+                relative=os.path.relpath(full,self.project_dir)
+                listing.add_widget(make_button(("DIR  " if os.path.isdir(full) else "FILE  ")+relative,
+                    lambda p=relative:self._open_project_item(p),(.12,.19,.25,1)))
+        scroll.add_widget(listing)
+        self.body.add_widget(scroll)
+        self.body.add_widget(make_button("NEW FILE",self.new_file))
+
+    def _open_project_item(self,relative):
+        path=os.path.join(self.project_dir,relative)
+        self.current_file=os.path.join(relative,"main.py") if os.path.isdir(path) else relative
+        self.show_editor()
+
+    def show_settings(self):
+        self._clear_body()
+        self._heading("AI connection","OpenAI-compatible chat completions API")
+        fields={}
+        for key,label,secret in [("base_url","Base URL",False),("api_key","API Key",True),("model","Model",False)]:
+            self.body.add_widget(Label(text=label,color=MUTED,size_hint_y=None,height=dp(24)))
+            field=TextInput(text=self.settings.get(key,""),hint_text=label,password=secret,
+                multiline=False,size_hint_y=None,height=dp(46),foreground_color=TEXT,background_color=PANEL)
+            fields[key]=field
+            self.body.add_widget(field)
+        def save(*_):
+            self.settings.update({key:field.text.strip() for key,field in fields.items()})
+            try:
+                self._save_settings()
+                self.notify("SETTINGS SAVED")
+            except OSError as exc: self.notify(str(exc))
+        self.body.add_widget(make_button("SAVE AI SETTINGS",save))
+        self.body.add_widget(Label(text="API Key is stored in app-private storage on this device.\n"
+            "Packages with compiled native extensions need an Android build recipe.",
+            color=MUTED,halign="left"))

@@ -1,0 +1,53 @@
+name: Build PyNeon APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip build-essential ccache libffi-dev libssl-dev zlib1g-dev autoconf automake libtool pkg-config cmake
+      - name: Configure Java
+        run: echo "JAVA_HOME=$(dirname $(dirname $(readlink -f $(which javac))))" >> "$GITHUB_ENV"
+      - name: Install Buildozer toolchain
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install "buildozer==1.5.0" "Cython==0.29.36"
+      - name: Cache Android build
+        uses: actions/cache@v4
+        with:
+          path: |
+            .buildozer
+            ~/.gradle
+            ~/.cache/pip
+          key: pyneon-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}-${{ hashFiles('**/*.py') }}
+          restore-keys: |
+            pyneon-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}-
+      - name: Build debug APK
+        env:
+          P4A_RELEASE: "0"
+        run: yes | buildozer android debug
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PyNeon-IDE-debug
+          path: bin/*.apk
+          if-no-files-found: error
+          retention-days: 14
