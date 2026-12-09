@@ -8,6 +8,7 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.popup import Popup
+from kivy.uix.floatlayout import FloatLayout
 from kivy.graphics import Color, RoundedRectangle
 from ui.theme import GlassBottomNavBar, GlassSurface, glass_button, BG, INK, MUTED, BLUE
 from runner import ScriptRunner
@@ -37,9 +38,25 @@ def make_button(text,callback,color=ACCENT):
     button.bind(on_release=pressed)
     return button
 
+class FloatEditorArea(FloatLayout):
+    def __init__(self,editor,on_run,**kwargs):
+        super().__init__(**kwargs)
+        self.add_widget(editor)
+        run=Button(text="▶",font_size="22sp",bold=True,size_hint=(None,None),
+                    size=(dp(54),dp(54)),pos_hint={"right":.96,"y":.035},
+                    background_normal="",background_color=(1,.78,.18,1),
+                    color=(.12,.16,.2,1))
+        with run.canvas.before:
+            Color(1,.78,.18,1)
+            run.bg=RoundedRectangle(pos=run.pos,size=run.size,radius=[dp(28)])
+        run.bind(pos=lambda w,v:setattr(w.bg,"pos",v),size=lambda w,v:setattr(w.bg,"size",v))
+        run.bind(on_release=lambda *_:on_run())
+        self.add_widget(run)
+
+
 class IDERoot(BoxLayout):
     def __init__(self,app,**kwargs):
-        super().__init__(orientation="vertical",spacing=dp(8),padding=dp(12),**kwargs)
+        super().__init__(orientation="vertical",spacing=0,padding=0,**kwargs)
         with self.canvas.before:
             Color(*BG)
             self._page_bg=RoundedRectangle(pos=self.pos,size=self.size)
@@ -55,9 +72,9 @@ class IDERoot(BoxLayout):
         self.packages=PackageManager(self.libs_dir)
         self.current_file="main.py"
         self._build_header()
-        self.body=BoxLayout(orientation="vertical",spacing=dp(8))
+        self.body=BoxLayout(orientation="vertical",spacing=0,padding=0)
         self.add_widget(self.body)
-        self._build_nav()
+        self._build_quickbar()
         self.show_editor()
         Clock.schedule_interval(self._poll_runner,.12)
 
@@ -82,31 +99,82 @@ class IDERoot(BoxLayout):
         os.replace(temporary_path, self.config_path)
 
     def _build_header(self):
-        header=GlassSurface(size_hint_y=None,height=dp(54),spacing=dp(8),padding=(dp(14),dp(5)),glass_radius=22)
-        header.add_widget(Label(text="[b]PyNeon[/b] [color=248fe0]IDE[/color]",markup=True,
-                                color=TEXT,halign="left",font_size="18sp"))
-        self.status=Label(text="● READY",color=ACCENT,size_hint_x=None,width=dp(105))
+        header=BoxLayout(orientation="horizontal",size_hint_y=None,height=dp(44),
+                         spacing=dp(4),padding=(dp(5),dp(3)))
+        with header.canvas.before:
+            Color(.12,.39,.62,1)
+            header.bg=RoundedRectangle(pos=header.pos,size=header.size,radius=[0])
+        header.bind(pos=lambda w,v:setattr(w.bg,"pos",v),
+                    size=lambda w,v:setattr(w.bg,"size",v))
+        self.menu_button=Button(text="☰",font_size="20sp",size_hint_x=None,width=dp(42),
+                                background_normal="",background_color=(.12,.39,.62,1),
+                                color=(1,1,1,1))
+        self.menu_button.bind(on_release=lambda *_:self.open_drawer())
+        header.add_widget(self.menu_button)
+        header.add_widget(Label(text="[b]PyNeon[/b]",markup=True,color=(1,1,1,1),
+                                font_size="16sp",size_hint_x=None,width=dp(76)))
+        self.file_label=Label(text=self.current_file,color=(1,1,1,.92),font_size="13sp",
+                              halign="left",valign="middle",shorten=True,shorten_from="right")
+        header.add_widget(self.file_label)
+        self.status=Label(text="READY",color=(.84,.94,1,1),font_size="10sp",
+                          size_hint_x=None,width=dp(54))
         header.add_widget(self.status)
+        save=Button(text="▣",font_size="20sp",size_hint_x=None,width=dp(38),
+                    background_normal="",background_color=(.12,.39,.62,1),color=(1,1,1,1))
+        save.bind(on_release=lambda *_:self.save_file())
+        header.add_widget(save)
+        terminal=Button(text=">_",font_size="15sp",size_hint_x=None,width=dp(38),
+                        background_normal="",background_color=(.12,.39,.62,1),color=(1,1,1,1))
+        terminal.bind(on_release=lambda *_:self.toggle_console())
+        header.add_widget(terminal)
         self.add_widget(header)
 
-    def _build_nav(self):
-        nav=GlassBottomNavBar(on_select=self._select_tab,size_hint_x=.92,pos_hint={"center_x":.5})
-        self.add_widget(nav)
-        self.bottom_nav=nav
+    def _build_quickbar(self):
+        scroller=ScrollView(size_hint_y=None,height=dp(38),do_scroll_x=True,do_scroll_y=False,
+                            bar_width=0,scroll_type=["bars","content"])
+        bar=BoxLayout(orientation="horizontal",size_hint=(None,1),width=dp(12*46),
+                      spacing=dp(2),padding=(dp(3),dp(2)))
+        keys=[("Tab","    "),("↹","    "),(":",":"),("()","()"),("[]","[]"),
+              ("{}","{}"),("#","#"),("=","="),("'", "'"),('"','"'),(",",","),(".",".")]
+        for title,value in keys:
+            key=Button(text=title,size_hint_x=None,width=dp(43),font_size="13sp",
+                       background_normal="",background_color=(.12,.39,.62,1),
+                       color=(1,1,1,1))
+            key.bind(on_release=lambda _btn,v=value:self.insert_quick_key(v))
+            bar.add_widget(key)
+        scroller.add_widget(bar)
+        self.add_widget(scroller)
 
-    def _select_tab(self, tab):
-        actions={"Code":self.show_editor,"AI":self.show_ai,"Settings":self.show_settings}
-        actions[tab]()
+    def insert_quick_key(self,value):
+        editor=getattr(self,"editor",None)
+        if editor:
+            editor.insert_text(value)
+            editor.focus=True
+
+    def open_drawer(self):
+        content=BoxLayout(orientation="vertical",spacing=dp(5),padding=dp(10))
+        content.add_widget(Label(text="[b]PyNeon IDE[/b]",markup=True,color=TEXT,
+                                 size_hint_y=None,height=dp(42),font_size="18sp"))
+        entries=[("Editor",self.show_editor),("AI Studio",self.show_ai),
+                 ("Project files",self.show_files),("Packages / PyPI",self.show_packages),
+                 ("Settings",self.show_settings)]
+        popup=Popup(title="Menu",content=content,size_hint=(.82,.72),
+                    separator_color=ACCENT)
+        for label,action in entries:
+            item=make_button(label,lambda fn=action:(popup.dismiss(),fn()))
+            item.height=dp(46)
+            content.add_widget(item)
+        popup.open()
 
     def notify(self,message):
-        self.status.text="● "+str(message)[:18].upper()
-        self.status.color=ACCENT
+        self.status.text=str(message)[:9].upper()
+        self.status.color=(.92,.96,1,1)
         Animation(opacity=1,duration=.18).start(self.status)
 
     def _clear_body(self): self.body.clear_widgets()
 
     def _heading(self,title,subtitle=""):
-        card=Card(orientation="vertical",size_hint_y=None,height=dp(76),opacity=0)
+        card=Card(orientation="vertical",size_hint_y=None,height=dp(52),opacity=0,padding=dp(7),spacing=dp(2))
         card.add_widget(Label(text="[b]"+title+"[/b]",markup=True,color=TEXT,halign="left"))
         if subtitle: card.add_widget(Label(text=subtitle,color=MUTED,halign="left",font_size="12sp"))
         self.body.add_widget(card)
@@ -114,31 +182,24 @@ class IDERoot(BoxLayout):
 
     def show_editor(self):
         self._clear_body()
-        self._heading("Code workspace","Project / "+self.current_file)
-        toolbar_scroll=ScrollView(size_hint_y=None,height=dp(46),do_scroll_x=True,do_scroll_y=False,
-                                  bar_width=0,scroll_type=["bars","content"])
-        toolbar=BoxLayout(size_hint=(None,1),width=dp(7*82),height=dp(44),spacing=dp(5))
-        for label,fn in [("▶ RUN",self.run_code),("STOP",self.stop_code),("SAVE",self.save_file),
-                         ("NEW",self.new_file),("FILES",self.show_files),("PACKAGES",self.show_packages),("CLEAR",self.clear_console)]:
-            button=make_button(label,fn)
-            button.size_hint_x=None
-            button.width=dp(78)
-            toolbar.add_widget(button)
-        toolbar_scroll.add_widget(toolbar)
-        self.body.add_widget(toolbar_scroll)
+        self.file_label.text=self.current_file
         path=os.path.abspath(os.path.join(self.project_dir,self.current_file))
         if os.path.commonpath([self.project_dir,path])!=self.project_dir:
             self.current_file="main.py"
+            self.file_label.text=self.current_file
             path=os.path.join(self.project_dir,self.current_file)
         try:
             with open(path,"r",encoding="utf-8") as f: content=f.read()
         except OSError: content='print("Hello from PyNeon IDE!")\n'
-        self.editor=TextInput(text=content,multiline=True,font_size="14sp",
-            foreground_color=(.92,.95,.99,1),cursor_color=ACCENT,background_color=(.045,.055,.085,1),padding=dp(10))
-        self.body.add_widget(self.editor)
+        self.editor=TextInput(text=content,multiline=True,font_size="15sp",
+            foreground_color=(.12,.16,.21,1),cursor_color=ACCENT,
+            background_color=(1,1,1,1),padding=(dp(9),dp(8)),
+            selection_color=(.25,.58,.88,.28),write_tab=False)
+        editor_area=FloatEditorArea(self.editor,self.run_code)
+        self.body.add_widget(editor_area)
         self.console=TextInput(text="Console ready.\n",readonly=True,multiline=True,
-            size_hint_y=.28,font_size="11sp",foreground_color=(.56,.9,.83,1),
-            background_color=(.02,.03,.05,1),padding=dp(8))
+            size_hint_y=None,height=0,font_size="11sp",foreground_color=(.68,.92,.83,1),
+            background_color=(.035,.045,.06,1),padding=dp(7))
         self.body.add_widget(self.console)
 
     def save_file(self):
@@ -151,8 +212,13 @@ class IDERoot(BoxLayout):
         with open(path,"w",encoding="utf-8") as f: f.write(self.editor.text)
         self.notify("SAVED")
 
+    def toggle_console(self):
+        if not hasattr(self,"console"): return
+        self.console.height=dp(150) if self.console.height<dp(1) else 0
+
     def run_code(self):
         self.save_file()
+        self.console.height=dp(150)
         try:
             self.runner.run(self.current_file,self.editor.text)
             self.notify("RUNNING")
