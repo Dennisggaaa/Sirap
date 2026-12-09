@@ -122,7 +122,7 @@ class GlassBottomNavBar(GlassSurface):
         self.on_select = on_select
         self.selected = "Code"
         self.items = {}
-        for title, glyph in (("Code", "</>"), ("AI", "✦"), ("Settings", "⚙")):
+        for title, glyph in (("Code", "‹/›"), ("AI", "✦"), ("Settings", "⚙")):
             item = GlassNavItem(title, glyph, selected=(title == self.selected))
             item.bind(on_release=lambda _btn, tab=title: self.select(tab))
             self.items[title] = item
