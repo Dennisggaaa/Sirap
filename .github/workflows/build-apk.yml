@@ -30,6 +30,9 @@ jobs:
         with:
           path: |
             .buildozer
+            ~/.buildozer/android/platform/python-for-android
+            ~/.buildozer/android/platform/android-ndk-r25b
+            ~/.buildozer/android/platform/apache-ant-1.9.4
             ~/.gradle/caches
             ~/.gradle/wrapper
             ~/.cache/pip
@@ -104,6 +107,11 @@ jobs:
             rm -rf "$BUILDOZER_SDK"
           fi
           ln -sfn "$SDK_ROOT" "$BUILDOZER_SDK"
+          # Buildozer 1.5 still checks the legacy tools/bin/sdkmanager path.
+          # Hosted runners ship the modern cmdline-tools layout instead.
+          mkdir -p "$SDK_ROOT/tools/bin"
+          ln -sfn "$SDK_MANAGER" "$SDK_ROOT/tools/bin/sdkmanager"
+          test -x "$SDK_ROOT/tools/bin/sdkmanager"
           test -d "$BUILDOZER_SDK/platforms/android-33"
           {
             echo "ANDROIDSDK=$BUILDOZER_SDK"
