@@ -48,6 +48,19 @@ jobs:
           restore-keys: |
             pyneon-${{ runner.os }}-
 
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDK_MANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          echo "Using Android SDK: $SDK_ROOT"
+          echo "Using SDK manager: $SDK_MANAGER"
+          yes | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platforms;android-33" "build-tools;33.0.2"
+          test -d "$SDK_ROOT/platforms/android-33"
+          echo "ANDROIDSDK=$SDK_ROOT" >> "$GITHUB_ENV"
+
       - name: Build debug APK
         env:
           P4A_RELEASE: "0"
