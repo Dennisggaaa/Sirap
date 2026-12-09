@@ -48,6 +48,12 @@ jobs:
           restore-keys: |
             pyneon-${{ runner.os }}-
 
+      - name: Ensure Android API 33 platform
+        run: |
+          SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
+          SDK_MANAGER="$SDK_ROOT/tools/bin/sdkmanager"
+          yes | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platforms;android-33"
+
       - name: Build debug APK
         env:
           P4A_RELEASE: "0"
