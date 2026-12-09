@@ -9,27 +9,27 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.popup import Popup
 from kivy.graphics import Color, RoundedRectangle
+from ui.theme import GlassBottomNavBar, GlassSurface, glass_button, BG, INK, MUTED, BLUE
 from runner import ScriptRunner
 from packages import PackageManager
 from ai_assistant import AssistantClient
 
-PANEL=(.075,.09,.14,1)
-ACCENT=(.22,.86,.78,1)
-TEXT=(.88,.92,1,1)
-MUTED=(.48,.56,.68,1)
+PANEL=(.97,.985,1,1)
+ACCENT=BLUE
+TEXT=INK
+MUTED=(.36,.43,.52,1)
 
 class Card(BoxLayout):
     def __init__(self,**kwargs):
         super().__init__(padding=dp(12),spacing=dp(8),**kwargs)
         with self.canvas.before:
-            Color(*PANEL)
+            Color(1,1,1,.78)
             self.rect=RoundedRectangle(radius=[dp(16)])
         self.bind(pos=self._sync,size=self._sync)
     def _sync(self,*_): self.rect.pos,self.rect.size=self.pos,self.size
 
 def make_button(text,callback,color=ACCENT):
-    button=Button(text=text,size_hint_y=None,height=dp(44),background_normal="",
-        background_down="",background_color=color,color=(.025,.04,.07,1),bold=True)
+    button=glass_button(text, callback, color=color, size_hint_y=None, height=dp(44))
     def pressed(*_):
         Animation(opacity=.68,duration=.06).start(button)
         Clock.schedule_once(lambda dt:Animation(opacity=1,duration=.16).start(button),.07)
@@ -67,19 +67,21 @@ class IDERoot(BoxLayout):
         with open(self.config_path,"w",encoding="utf-8") as f: json.dump(self.settings,f,indent=2)
 
     def _build_header(self):
-        header=BoxLayout(size_hint_y=None,height=dp(48),spacing=dp(8))
-        header.add_widget(Label(text="[b]PYNEON[/b] [color=38ddc7]IDE[/color]",markup=True,
-                                color=TEXT,halign="left"))
+        header=GlassSurface(size_hint_y=None,height=dp(54),spacing=dp(8),padding=(dp(14),dp(5)),glass_radius=22)
+        header.add_widget(Label(text="[b]PyNeon[/b] [color=248fe0]IDE[/color]",markup=True,
+                                color=TEXT,halign="left",font_size="18sp"))
         self.status=Label(text="● READY",color=ACCENT,size_hint_x=None,width=dp(105))
         header.add_widget(self.status)
         self.add_widget(header)
 
     def _build_nav(self):
-        nav=BoxLayout(size_hint_y=None,height=dp(48),spacing=dp(5))
-        for name,action in [("CODE",self.show_editor),("PACKAGES",self.show_packages),
-                            ("AI",self.show_ai),("FILES",self.show_files),("SETTINGS",self.show_settings)]:
-            nav.add_widget(make_button(name,action,(.12,.19,.25,1)))
+        nav=GlassBottomNavBar(on_select=self._select_tab)
         self.add_widget(nav)
+        self.bottom_nav=nav
+
+    def _select_tab(self, tab):
+        actions={"Code":self.show_editor,"AI":self.show_ai,"Settings":self.show_settings}
+        actions[tab]()
 
     def notify(self,message):
         self.status.text="● "+str(message)[:18].upper()
@@ -99,8 +101,8 @@ class IDERoot(BoxLayout):
         self._clear_body()
         self._heading("Code workspace","Project / "+self.current_file)
         toolbar=BoxLayout(size_hint_y=None,height=dp(44),spacing=dp(5))
-        for label,fn in [("RUN",self.run_code),("STOP",self.stop_code),("SAVE",self.save_file),
-                         ("NEW",self.new_file),("CLEAR",self.clear_console)]:
+        for label,fn in [("▶ RUN",self.run_code),("STOP",self.stop_code),("SAVE",self.save_file),
+                         ("NEW",self.new_file),("FILES",self.show_files),("PACKAGES",self.show_packages),("CLEAR",self.clear_console)]:
             toolbar.add_widget(make_button(label,fn))
         self.body.add_widget(toolbar)
         path=os.path.abspath(os.path.join(self.project_dir,self.current_file))
