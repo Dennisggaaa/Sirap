@@ -71,8 +71,15 @@ jobs:
           "$SDK_MANAGER" --sdk_root="$SDK_ROOT" "platforms;android-33" "build-tools;33.0.2"
           test -d "$SDK_ROOT/platforms/android-33"
           test -d "$SDK_ROOT/build-tools/33.0.2"
+          BUILDOZER_SDK="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$(dirname "$BUILDOZER_SDK")"
+          if [ -e "$BUILDOZER_SDK" ] && [ ! -L "$BUILDOZER_SDK" ]; then
+            rm -rf "$BUILDOZER_SDK"
+          fi
+          ln -sfn "$SDK_ROOT" "$BUILDOZER_SDK"
+          test -d "$BUILDOZER_SDK/platforms/android-33"
           {
-            echo "ANDROIDSDK=$SDK_ROOT"
+            echo "ANDROIDSDK=$BUILDOZER_SDK"
             echo "ANDROID_HOME=$SDK_ROOT"
             echo "ANDROID_SDK_ROOT=$SDK_ROOT"
           } >> "$GITHUB_ENV"
