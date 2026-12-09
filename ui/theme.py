@@ -71,8 +71,7 @@ class GlassButton(Button):
         Animation(opacity=.72 if self.state == "down" else 1, duration=.09).start(self)
 
 def glass_button(text, callback, color=None, **kwargs):
-    return GlassButton(text=text, on_release=lambda *_: callback(),
-                       tint=color or BLUE, **kwargs)
+    return GlassButton(text=text, tint=color or BLUE, **kwargs)
 
 class GlassNavItem(Button):
     def __init__(self, title, glyph, selected=False, **kwargs):
