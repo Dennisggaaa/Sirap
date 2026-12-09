@@ -15,20 +15,28 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip build-essential ccache libffi-dev libssl-dev zlib1g-dev autoconf automake libtool pkg-config cmake
-      - name: Configure Java
-        run: echo "JAVA_HOME=$(dirname $(dirname $(readlink -f $(which javac))))" >> "$GITHUB_ENV"
+
+      - name: Configure Java 17
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          "$JAVA_HOME_17_X64/bin/java" -version
+
       - name: Install Buildozer toolchain
         run: |
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install "buildozer==1.5.0" "Cython==0.29.36"
+
       - name: Cache Android build
         uses: actions/cache@v4
         with:
@@ -36,13 +44,16 @@ jobs:
             .buildozer
             ~/.gradle
             ~/.cache/pip
-          key: pyneon-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}-${{ hashFiles('**/*.py') }}
+          key: pyneon-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            pyneon-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}-
+            pyneon-${{ runner.os }}-
+
       - name: Build debug APK
         env:
           P4A_RELEASE: "0"
+          GRADLE_OPTS: "-Dorg.gradle.parallel=true -Dorg.gradle.caching=true"
         run: yes | buildozer android debug
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
