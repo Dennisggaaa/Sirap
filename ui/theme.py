@@ -6,11 +6,11 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.utils import get_color_from_hex
 
-BG = get_color_from_hex("#EAF1F8")
-INK = get_color_from_hex("#172536")
-MUTED = get_color_from_hex("#718096")
-BLUE = get_color_from_hex("#248FE0")
-GLASS = (1.0, 1.0, 1.0, 0.72)
+BG = get_color_from_hex("#071426")
+INK = get_color_from_hex("#EAF5FF")
+MUTED = get_color_from_hex("#8FAAC7")
+BLUE = get_color_from_hex("#27A8F2")
+GLASS = (0.16, 0.28, 0.43, 0.88)
 
 class GlassSurface(BoxLayout):
     """Rounded translucent surface with a soft shadow and top reflection."""
@@ -25,13 +25,13 @@ class GlassSurface(BoxLayout):
                 rect = RoundedRectangle(pos=(self.x, self.y + offset), size=self.size,
                                         radius=[self._radius])
                 self._shadow_colors.append((rect, offset))
-            Color(1, 1, 1, .78)
+            Color(.10, .19, .31, .94)
             self._surface = RoundedRectangle(pos=self.pos, size=self.size,
                                              radius=[self._radius])
-            Color(1, 1, 1, .82)
+            Color(.42, .70, .94, .60)
             self._edge = Line(rounded_rectangle=(self.x, self.y, self.width,
                                                   self.height, self._radius), width=1)
-            Color(1, 1, 1, .34)
+            Color(.62, .84, 1, .13)
             self._shine = RoundedRectangle(pos=self.pos, size=(self.width, dp(12)),
                                            radius=[self._radius])
         self.bind(pos=self._sync_glass, size=self._sync_glass)
@@ -57,10 +57,10 @@ class GlassButton(Button):
         super().__init__(**kwargs)
         self._radius = dp(15)
         with self.canvas.before:
-            Color(.20, .55, .83, .12)
+            Color(.12, .46, .76, .34)
             self._fill = RoundedRectangle(pos=self.pos, size=self.size,
                                           radius=[self._radius])
-            Color(1, 1, 1, .82)
+            Color(.58, .82, 1, .78)
             self._border = Line(rounded_rectangle=(self.x, self.y, self.width,
                                                     self.height, self._radius), width=1)
         self.bind(pos=self._sync, size=self._sync, state=self._state)
