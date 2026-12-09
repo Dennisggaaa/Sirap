@@ -11,6 +11,7 @@ from kivy.uix.popup import Popup
 from kivy.uix.floatlayout import FloatLayout
 from kivy.graphics import Color, RoundedRectangle
 from ui.theme import GlassBottomNavBar, GlassSurface, glass_button, BG, INK, MUTED, BLUE
+from ui.icons import VectorIconButton
 from runner import ScriptRunner
 from packages import PackageManager
 from ai_assistant import AssistantClient
@@ -42,15 +43,12 @@ class FloatEditorArea(FloatLayout):
     def __init__(self,editor,on_run,**kwargs):
         super().__init__(**kwargs)
         self.add_widget(editor)
-        run=Button(text="▶",font_size="22sp",bold=True,size_hint=(None,None),
-                    size=(dp(54),dp(54)),pos_hint={"right":.96,"y":.035},
-                    background_normal="",background_color=(1,.78,.18,1),
-                    color=(.12,.16,.2,1))
+        run=VectorIconButton("play",on_run,tint=(.08,.15,.23,1),size_hint=(None,None),
+                             size=(dp(54),dp(54)),pos_hint={"right":.96,"y":.035})
         with run.canvas.before:
-            Color(1,.78,.18,1)
+            Color(1,.72,.18,1)
             run.bg=RoundedRectangle(pos=run.pos,size=run.size,radius=[dp(28)])
         run.bind(pos=lambda w,v:setattr(w.bg,"pos",v),size=lambda w,v:setattr(w.bg,"size",v))
-        run.bind(on_release=lambda *_:on_run())
         self.add_widget(run)
 
 
@@ -106,10 +104,7 @@ class IDERoot(BoxLayout):
             header.bg=RoundedRectangle(pos=header.pos,size=header.size,radius=[0])
         header.bind(pos=lambda w,v:setattr(w.bg,"pos",v),
                     size=lambda w,v:setattr(w.bg,"size",v))
-        self.menu_button=Button(text="☰",font_size="20sp",size_hint_x=None,width=dp(42),
-                                background_normal="",background_color=(.12,.39,.62,1),
-                                color=(1,1,1,1))
-        self.menu_button.bind(on_release=lambda *_:self.open_drawer())
+        self.menu_button=VectorIconButton("menu",lambda:self.open_drawer(),size_hint_x=None,width=dp(42))
         header.add_widget(self.menu_button)
         header.add_widget(Label(text="[b]PyNeon[/b]",markup=True,color=(1,1,1,1),
                                 font_size="16sp",size_hint_x=None,width=dp(76)))
@@ -119,13 +114,9 @@ class IDERoot(BoxLayout):
         self.status=Label(text="READY",color=(.84,.94,1,1),font_size="10sp",
                           size_hint_x=None,width=dp(54))
         header.add_widget(self.status)
-        save=Button(text="▣",font_size="20sp",size_hint_x=None,width=dp(38),
-                    background_normal="",background_color=(.12,.39,.62,1),color=(1,1,1,1))
-        save.bind(on_release=lambda *_:self.save_file())
+        save=VectorIconButton("save",lambda:self.save_file(),size_hint_x=None,width=dp(38))
         header.add_widget(save)
-        terminal=Button(text=">_",font_size="15sp",size_hint_x=None,width=dp(38),
-                        background_normal="",background_color=(.12,.39,.62,1),color=(1,1,1,1))
-        terminal.bind(on_release=lambda *_:self.toggle_console())
+        terminal=VectorIconButton("terminal",lambda:self.show_console_screen(),size_hint_x=None,width=dp(38))
         header.add_widget(terminal)
         self.add_widget(header)
 
@@ -143,6 +134,7 @@ class IDERoot(BoxLayout):
             key.bind(on_release=lambda _btn,v=value:self.insert_quick_key(v))
             bar.add_widget(key)
         scroller.add_widget(bar)
+        self.quickbar=scroller
         self.add_widget(scroller)
 
     def insert_quick_key(self,value):
@@ -191,16 +183,13 @@ class IDERoot(BoxLayout):
         try:
             with open(path,"r",encoding="utf-8") as f: content=f.read()
         except OSError: content='print("Hello from PyNeon IDE!")\n'
-        self.editor=TextInput(text=content,multiline=True,font_size="15sp",
-            foreground_color=(.12,.16,.21,1),cursor_color=ACCENT,
-            background_color=(1,1,1,1),padding=(dp(9),dp(8)),
-            selection_color=(.25,.58,.88,.28),write_tab=False)
+        self.editor=TextInput(text=content,multiline=True,font_size="14sp",
+            foreground_color=(.88,.94,1,1),cursor_color=(.35,.78,1,1),
+            background_color=(.055,.085,.14,1),padding=(dp(9),dp(8)),
+            selection_color=(.16,.48,.78,.48),write_tab=False)
         editor_area=FloatEditorArea(self.editor,self.run_code)
         self.body.add_widget(editor_area)
-        self.console=TextInput(text="Console ready.\n",readonly=True,multiline=True,
-            size_hint_y=None,height=0,font_size="11sp",foreground_color=(.68,.92,.83,1),
-            background_color=(.035,.045,.06,1),padding=dp(7))
-        self.body.add_widget(self.console)
+        self.console=None
 
     def save_file(self):
         if not hasattr(self,"editor"): return
@@ -213,30 +202,70 @@ class IDERoot(BoxLayout):
         self.notify("SAVED")
 
     def toggle_console(self):
-        if not hasattr(self,"console"): return
-        self.console.height=dp(150) if self.console.height<dp(1) else 0
+        self.show_console_screen()
+
+    def show_console_screen(self):
+        self.body.clear_widgets()
+        panel=BoxLayout(orientation="vertical",spacing=dp(8),padding=(dp(10),dp(8)))
+        top=BoxLayout(orientation="horizontal",size_hint_y=None,height=dp(46),spacing=dp(7))
+        top.add_widget(VectorIconButton("back",lambda:self.show_editor(),size_hint_x=None,width=dp(42),tint=(.83,.91,1,1)))
+        top.add_widget(Label(text="[b]RUN CONSOLE[/b]",markup=True,color=(.9,.96,1,1),font_size="14sp"))
+        top.add_widget(VectorIconButton("stop",lambda:self.stop_code(),size_hint_x=None,width=dp(42),tint=(1,.48,.48,1)))
+        top.add_widget(VectorIconButton("clear",lambda:self.clear_console(),size_hint_x=None,width=dp(42),tint=(.83,.91,1,1)))
+        panel.add_widget(top)
+        self.console=TextInput(text="PyNeon runtime • ready\\n",readonly=True,multiline=True,font_size="12sp",
+            foreground_color=(.68,.91,.83,1),background_color=(.025,.045,.075,1),padding=dp(10),size_hint_y=1)
+        panel.add_widget(self.console)
+        row=BoxLayout(orientation="horizontal",size_hint_y=None,height=dp(48),spacing=dp(6))
+        self.input_prompt=Label(text="INPUT",color=(.45,.75,1,1),size_hint_x=None,width=dp(58),font_size="10sp")
+        row.add_widget(self.input_prompt)
+        self.console_input=TextInput(hint_text="Type input() value…",multiline=False,font_size="13sp",
+            foreground_color=(.92,.96,1,1),background_color=(.09,.14,.22,1),cursor_color=(.35,.78,1,1))
+        self.console_input.bind(on_text_validate=self._submit_console_input)
+        row.add_widget(self.console_input)
+        send=make_button("SEND",self._submit_console_input)
+        send.size_hint_x=None
+        send.width=dp(66)
+        row.add_widget(send)
+        panel.add_widget(row)
+        self.body.add_widget(panel)
+        panel.opacity=0
+        Animation(opacity=1,duration=.2,t="out_quad").start(panel)
+
+    def _submit_console_input(self,*_):
+        value=self.console_input.text
+        self.console_input.text=""
+        self.runner.provide_input(value)
+        self.console_input.focus=True
 
     def run_code(self):
         self.save_file()
-        self.console.height=dp(150)
+        self.show_console_screen()
         try:
             self.runner.run(self.current_file,self.editor.text)
             self.notify("RUNNING")
-            self.console.text+="\n▶ "+self.current_file+"\n"
-        except Exception as exc: self.console.text+="\n"+str(exc)+"\n"
+            self.console.text+="\\n> "+self.current_file+"\\n"
+        except Exception as exc:
+            self.console.text+="\\n"+str(exc)+"\\n"
 
     def stop_code(self):
         self.runner.stop()
         self.notify("STOP REQUESTED")
 
     def clear_console(self):
-        if hasattr(self,"console"): self.console.text=""
+        if self.console is not None: self.console.text=""
 
     def _poll_runner(self,_dt):
-        if not hasattr(self,"console"): return
         for stream,value in self.runner.drain():
-            if stream=="status": self.notify(value or "FINISHED")
-            else: self.console.text+=value
+            if stream=="status":
+                self.notify(value or "FINISHED")
+                if self.console is not None: self.console.text+="\\n[ "+str(value or "FINISHED").upper()+" ]\\n"
+            elif stream=="input":
+                if self.console is not None:
+                    self.input_prompt.text=(value or "INPUT")[:22]
+                    self.console_input.focus=True
+                    self.console.text+="\\n"+(value or "")
+            elif self.console is not None: self.console.text+=value
 
     def new_file(self):
         content=BoxLayout(orientation="vertical",spacing=dp(8),padding=dp(12))
