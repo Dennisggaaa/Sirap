@@ -126,7 +126,7 @@ class IDERoot(BoxLayout):
             with open(path,"r",encoding="utf-8") as f: content=f.read()
         except OSError: content='print("Hello from PyNeon IDE!")\n'
         self.editor=TextInput(text=content,multiline=True,font_size="14sp",
-            foreground_color=TEXT,cursor_color=ACCENT,background_color=(.045,.055,.085,1),padding=dp(10))
+            foreground_color=(.92,.95,.99,1),cursor_color=ACCENT,background_color=(.045,.055,.085,1),padding=dp(10))
         self.body.add_widget(self.editor)
         self.console=TextInput(text="Console ready.\n",readonly=True,multiline=True,
             size_hint_y=.28,font_size="11sp",foreground_color=(.56,.9,.83,1),
@@ -221,7 +221,7 @@ class IDERoot(BoxLayout):
         self._clear_body()
         self._heading("AI Studio","Generate code • edit files • explain errors")
         self.ai_chat=TextInput(text="Assistant ready.\n",readonly=True,multiline=True,
-            foreground_color=TEXT,background_color=(.045,.055,.085,1))
+            foreground_color=(.92,.95,.99,1),background_color=(.045,.055,.085,1))
         self.body.add_widget(self.ai_chat)
         prompt=TextInput(hint_text="Describe the Python program or change…",multiline=True,
             size_hint_y=.28,foreground_color=TEXT,background_color=PANEL)
