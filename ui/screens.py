@@ -16,16 +16,16 @@ from runner import ScriptRunner
 from packages import PackageManager
 from ai_assistant import AssistantClient
 
-PANEL=(.97,.985,1,1)
+PANEL=(.075,.12,.20,1)
 ACCENT=BLUE
 TEXT=INK
-MUTED=(.36,.43,.52,1)
+MUTED=(.56,.69,.83,1)
 
 class Card(BoxLayout):
     def __init__(self,**kwargs):
         super().__init__(padding=dp(12),spacing=dp(8),**kwargs)
         with self.canvas.before:
-            Color(1,1,1,.78)
+            Color(.10,.18,.30,.96)
             self.rect=RoundedRectangle(radius=[dp(16)])
         self.bind(pos=self._sync,size=self._sync)
     def _sync(self,*_): self.rect.pos,self.rect.size=self.pos,self.size
@@ -100,7 +100,7 @@ class IDERoot(BoxLayout):
         header=BoxLayout(orientation="horizontal",size_hint_y=None,height=dp(44),
                          spacing=dp(4),padding=(dp(5),dp(3)))
         with header.canvas.before:
-            Color(.12,.39,.62,1)
+            Color(.055,.16,.29,1)
             header.bg=RoundedRectangle(pos=header.pos,size=header.size,radius=[0])
         header.bind(pos=lambda w,v:setattr(w.bg,"pos",v),
                     size=lambda w,v:setattr(w.bg,"size",v))
@@ -129,7 +129,7 @@ class IDERoot(BoxLayout):
               ("{}","{}"),("#","#"),("=","="),("'", "'"),('"','"'),(",",","),(".",".")]
         for title,value in keys:
             key=Button(text=title,size_hint_x=None,width=dp(43),font_size="13sp",
-                       background_normal="",background_color=(.12,.39,.62,1),
+                       background_normal="",background_color=(.10,.29,.48,1),
                        color=(1,1,1,1))
             key.bind(on_release=lambda _btn,v=value:self.insert_quick_key(v))
             bar.add_widget(key)
@@ -189,6 +189,8 @@ class IDERoot(BoxLayout):
             selection_color=(.16,.48,.78,.48),write_tab=False)
         editor_area=FloatEditorArea(self.editor,self.run_code)
         self.body.add_widget(editor_area)
+        editor_area.opacity=0
+        Animation(opacity=1,duration=.24,t="out_quad").start(editor_area)
         self.console=None
 
     def save_file(self):
@@ -327,7 +329,7 @@ class IDERoot(BoxLayout):
             foreground_color=(.92,.95,.99,1),background_color=(.045,.055,.085,1))
         self.body.add_widget(self.ai_chat)
         prompt=TextInput(hint_text="Describe the Python program or change…",multiline=True,
-            size_hint_y=.28,foreground_color=TEXT,background_color=PANEL)
+            size_hint_y=.28,foreground_color=TEXT,background_color=PANEL,cursor_color=(.35,.78,1,1))
         self.body.add_widget(prompt)
         def send(*_):
             question=prompt.text.strip()
