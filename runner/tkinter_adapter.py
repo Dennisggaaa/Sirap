@@ -131,6 +131,15 @@ class Entry(Widget):
         if textvariable:
             self.widget.bind(text=lambda _, value: textvariable.set(value))
 
+    def get(self):
+        return self.widget.text
+
+    def insert(self, index, value):
+        self.widget.text += str(value)
+
+    def delete(self, start=0, end=None):
+        self.widget.text = ""
+
 
 class Text(Widget):
     def __init__(self, master=None, **kwargs):
