@@ -66,12 +66,20 @@ class IDERoot(BoxLayout):
 
     def _load_settings(self):
         try:
-            with open(self.config_path,"r",encoding="utf-8") as f: return json.load(f)
-        except (OSError,ValueError):
-            return {"base_url":"https://openrouter.ai/api/v1","api_key":"","model":"qwen/qwen3.5-flash"}
+            with open(self.config_path, "r", encoding="utf-8") as settings_file:
+                data = json.load(settings_file)
+                if isinstance(data, dict):
+                    return data
+        except (OSError, ValueError):
+            pass
+        return {"base_url": "https://openrouter.ai/api/v1", "api_key": "", "model": "qwen/qwen3.5-flash"}
 
     def _save_settings(self):
-        with open(self.config_path,"w",encoding="utf-8") as f: json.dump(self.settings,f,indent=2)
+        temporary_path = self.config_path + ".tmp"
+        with open(temporary_path, "w", encoding="utf-8") as settings_file:
+            json.dump(self.settings, settings_file, indent=2)
+        os.chmod(temporary_path, 0o600)
+        os.replace(temporary_path, self.config_path)
 
     def _build_header(self):
         header=GlassSurface(size_hint_y=None,height=dp(54),spacing=dp(8),padding=(dp(14),dp(5)),glass_radius=22)
@@ -242,7 +250,12 @@ class IDERoot(BoxLayout):
                     answer=client.ask(messages)
                     Clock.schedule_once(lambda dt:self._show_ai_answer(answer),0)
                 except Exception as exc:
-                    Clock.schedule_once(lambda dt:setattr(self.ai_chat,"text",self.ai_chat.text+"\nERROR: "+str(exc)),0)
+                    error_message = str(exc)
+                    Clock.schedule_once(
+                        lambda dt, message=error_message: setattr(
+                            self.ai_chat, "text", self.ai_chat.text + "\nERROR: " + message
+                        ), 0
+                    )
             threading.Thread(target=worker,daemon=True).start()
         self.body.add_widget(make_button("SEND TO AI",send))
         self.body.add_widget(make_button("APPLY CODE TO EDITOR",self.apply_ai_code))
