@@ -25,6 +25,26 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Cache Android build dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            .buildozer
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.cache/pip
+          key: pyneon-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          restore-keys: |
+            pyneon-v2-${{ runner.os }}-
+
+      - name: Cache native compiler
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: pyneon-ccache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            pyneon-ccache-${{ runner.os }}-
+
       - name: Install missing system dependencies
         shell: bash
         run: |
@@ -55,25 +75,6 @@ jobs:
           python -m compileall -q main.py ai_assistant packages runner ui tests
           python -m unittest discover -s tests -v
 
-      - name: Cache Android build dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            .buildozer
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.cache/pip
-          key: pyneon-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
-          restore-keys: |
-            pyneon-v2-${{ runner.os }}-
-
-      - name: Cache native compiler
-        uses: actions/cache@v4
-        with:
-          path: ~/.ccache
-          key: pyneon-ccache-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: |
-            pyneon-ccache-${{ runner.os }}-
 
       - name: Prepare Android SDK
         shell: bash
