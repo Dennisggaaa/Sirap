@@ -1,9 +1,9 @@
-import hashlib
 import io
 import os
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import MagicMock, patch
 
 from ai_assistant.client import AssistantClient
 from packages.manager import PackageManager
@@ -54,9 +54,15 @@ class PackageManagerTests(unittest.TestCase):
             self.manager._extract_wheel(archive_bytes.getvalue())
         self.assertFalse(os.path.exists(os.path.join(self.temp_dir.name, "outside.py")))
 
-    def test_sha256_download_integrity_helper(self):
-        payload = b"test package"
-        self.assertEqual(hashlib.sha256(payload).hexdigest(), hashlib.sha256(payload).hexdigest())
+    def test_rejects_wrong_package_digest(self):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b"package bytes"
+        with patch("packages.manager.urllib.request.urlopen", return_value=response):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                self.manager._download(
+                    "https://files.pythonhosted.org/package.whl",
+                    "0" * 64,
+                )
 
 
 if __name__ == "__main__":
